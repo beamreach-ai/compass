@@ -169,7 +169,8 @@ def _relay_auth(request: Request) -> tuple[Optional[str], str]:
 
 class CreateEndpointPayload(BaseModel):
     name: str = Field(..., min_length=1)
-    type: str = Field(..., pattern="^(slack|email|beamreach_email|webhook|pagerduty|smtp)$")
+    type: str = Field(..., pattern="^(slack|email|beamreach_email|webhook|pagerduty|smtp|otlp)$")
+    otlp_url: Optional[str] = Field(default=None, description="OTLP/HTTP base URL; logs go to <otlp_url>/v1/logs")
     webhook_url: Optional[str] = Field(default=None, description="Slack incoming webhook URL, or generic webhook target")
     channel: Optional[str] = Field(default=None, description="Slack channel name (for display)")
     recipients: Optional[List[str]] = Field(default=None, description="Email recipient addresses")
@@ -255,6 +256,11 @@ def create_endpoint(request: Request, body: CreateEndpointPayload) -> Dict[str, 
         raise HTTPException(status_code=400, detail="recipients is required for email endpoints")
     if body.type == "pagerduty" and not body.routing_key:
         raise HTTPException(status_code=400, detail="routing_key is required for PagerDuty endpoints")
+    if body.type == "otlp":
+        if not (body.otlp_url or "").strip().startswith(("http://", "https://")):
+            raise HTTPException(status_code=400, detail="otlp_url (http:// or https://) is required for OTLP endpoints")
+        if body.username and not body.password:
+            raise HTTPException(status_code=400, detail="password is required when username is set")
 
     table = _resolve_table(request)
     pk = _ws_pk(request)
@@ -281,6 +287,11 @@ def create_endpoint(request: Request, body: CreateEndpointPayload) -> Dict[str, 
         item["webhook_url"] = body.webhook_url  # generic JSON POST target, not returned
     elif body.type == "pagerduty":
         item["routing_key"] = body.routing_key  # PagerDuty integration key, not returned
+    elif body.type == "otlp":
+        item["otlp_url"] = body.otlp_url.strip().rstrip("/")  # shown: it is an address, not a secret
+        if body.username:
+            item["username"] = body.username.strip()
+            item["password"] = body.password  # basic-auth secret, stored, never returned
     elif body.type == "beamreach_email":
         # Managed relay — Beamreach sends via its own verified SES; the customer
         # supplies only recipients. No SES config to store.
@@ -389,6 +400,17 @@ def test_endpoint(request: Request, endpoint_id: str) -> Dict[str, Any]:
                     raise HTTPException(status_code=502, detail=f"Webhook returned HTTP {r.status}")
         except urllib.error.URLError as exc:
             raise HTTPException(status_code=502, detail=f"Failed to reach webhook: {exc}") from exc
+
+    elif endpoint_type == "otlp":
+        from captains.honeypot import otlp
+        try:
+            otlp.send_log(item, otlp.build_log_payload(
+                body="Beamreach Compass honeypot test notification: your OTLP endpoint is connected.",
+                severity="info",
+                attributes={"event.name": "compass.notification.test", "compass.test": True},
+            ))
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"OTLP export failed: {exc}") from exc
 
     elif endpoint_type == "beamreach_email":
         recipients = list(item.get("recipients") or [])

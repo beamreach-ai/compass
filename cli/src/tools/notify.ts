@@ -4,17 +4,18 @@ import { defineTool } from "../core/registry.js";
 export const notifyEndpointsTool = defineTool({
   name: "compass_notify_endpoints",
   description:
-    "Notification endpoints used for honeypot alerts and runbooks. list; add(type beamreach_email|email|slack|webhook|pagerduty|smtp, ...); test(endpoint_id) sends a test message; remove(endpoint_id). beamreach_email needs only recipients (Beamreach relays via its own SES). slack takes webhook_url, or bot_token plus channel. pagerduty takes routing_key.",
+    "Notification endpoints used for honeypot alerts and runbooks. list; add(type beamreach_email|email|slack|webhook|pagerduty|smtp|otlp, ...); test(endpoint_id) sends a test message; remove(endpoint_id). beamreach_email needs only recipients (Beamreach relays via its own SES). slack takes webhook_url, or bot_token plus channel. pagerduty takes routing_key. otlp takes otlp_url (OTLP/HTTP base URL, logs go to /v1/logs) and optional username/password for basic auth.",
   input: {
     action: z.enum(["list", "add", "test", "remove"]),
     endpoint_id: z.string().optional(),
     name: z.string().optional(),
-    type: z.enum(["beamreach_email", "email", "slack", "webhook", "pagerduty", "smtp"]).optional(),
+    type: z.enum(["beamreach_email", "email", "slack", "webhook", "pagerduty", "smtp", "otlp"]).optional(),
     recipients: z.array(z.string()).optional().describe("email types"),
     webhook_url: z.string().optional().describe("slack incoming webhook or generic webhook URL"),
     channel: z.string().optional().describe("slack channel"),
     bot_token: z.string().optional().describe("slack bot token (xoxb-…)"),
     routing_key: z.string().optional().describe("pagerduty Events v2 key"),
+    otlp_url: z.string().optional().describe("otlp: OTLP/HTTP base URL, e.g. https://otel.example.com"),
     ses_source_email: z.string().optional(),
     ses_region: z.string().optional(),
     host: z.string().optional().describe("smtp"),

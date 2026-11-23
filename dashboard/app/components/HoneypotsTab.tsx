@@ -20,7 +20,7 @@ type HoneytokenClass = "aws_credential" | "db_credential" | "ssh_key" | "s3_obje
 type HoneytokenStatus = "pending_pr" | "pending_merge" | "armed" | "active" | "rotating" | "decommissioned";
 type AlertIpType = "internal" | "external" | "unknown";
 type Severity = "critical" | "high" | "medium" | "low";
-type EndpointType = "beamreach_email" | "slack" | "pagerduty" | "webhook" | "email" | "smtp";
+type EndpointType = "beamreach_email" | "slack" | "pagerduty" | "webhook" | "email" | "smtp" | "otlp";
 
 type MaterialSnippet = { label: string; language: string; content: string };
 // UI shape. The API nests the key/value pairs under `material.material`; normalizeMaterial()
@@ -110,6 +110,7 @@ type NotificationEndpoint = {
   type: EndpointType;
   channel?: string;
   recipients?: string[];
+  otlp_url?: string;
   is_default?: boolean;
   bot_mode?: boolean;
   // Slack alert channel on the workspace connection (Settings → Slack): `channel` is the channel id.
@@ -201,6 +202,7 @@ const ENDPOINT_LABELS: Record<EndpointType, string> = {
   webhook:         "Webhook",
   email:           "Email (own SES)",
   smtp:            "Email (own SMTP)",
+  otlp:            "OpenTelemetry (OTLP)",
 };
 
 const ENDPOINT_BADGE: Record<EndpointType, string> = {
@@ -210,6 +212,7 @@ const ENDPOINT_BADGE: Record<EndpointType, string> = {
   webhook:         "bg-gray-100 text-gray-700",
   email:           "bg-blue-50 text-blue-600",
   smtp:            "bg-blue-50 text-blue-600",
+  otlp:            "bg-amber-100 text-amber-700",
 };
 
 const PLACEMENT_LABELS: Record<PlacementType, string> = {
@@ -460,6 +463,7 @@ function EndpointsPanel({
     if (type === "smtp" && (!smtpHost.trim() || !smtpFrom.trim())) { setError("SMTP host and from address are required"); return; }
     if ((type === "email" || type === "beamreach_email" || type === "smtp") && !recipients.trim()) { setError("At least one recipient is required"); return; }
     if (type === "pagerduty" && !routingKey.trim()) { setError("Routing key is required"); return; }
+    if (type === "otlp" && !/^https?:\/\//.test(webhookUrl.trim())) { setError("OTLP URL (http:// or https://) is required"); return; }
     setSaving(true);
     setError(null);
     try {
@@ -476,6 +480,11 @@ function EndpointsPanel({
       }
       if (type === "webhook") { body.webhook_url = webhookUrl.trim(); }
       if (type === "pagerduty") { body.routing_key = routingKey.trim(); }
+      if (type === "otlp") {
+        body.otlp_url = webhookUrl.trim();
+        body.username = smtpUser.trim() || undefined;
+        body.password = smtpUser.trim() ? smtpPass : undefined;
+      }
       if (type === "email" || type === "beamreach_email" || type === "smtp") { body.recipients = recipients.split(",").map((r) => r.trim()).filter(Boolean); }
       const res = await fetch("/api/notifications/endpoints", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.detail || `HTTP ${res.status}`); }
@@ -589,6 +598,7 @@ function EndpointsPanel({
                   {ep.recipients && ep.recipients.length > 0 && (
                     <span className="ml-1 text-gray-400 text-xs">{ep.recipients.join(", ")}</span>
                   )}
+                  {ep.otlp_url && <span className="ml-1 text-gray-400 text-xs">{ep.otlp_url}</span>}
                 </div>
                 <div className="flex items-center gap-2">
                   {testResult[ep.endpoint_id] && (
@@ -619,7 +629,7 @@ function EndpointsPanel({
         <div className="space-y-3 border-t border-gray-100 pt-4">
           <p className="text-sm font-medium text-gray-700">Add endpoint</p>
           <div className="flex flex-wrap gap-2">
-            {((isOpenEdition ? ["slack", "pagerduty", "webhook", "email", "smtp"] : ["beamreach_email", "slack", "pagerduty", "webhook", "email", "smtp"]) as EndpointType[]).map((t) => (
+            {((isOpenEdition ? ["slack", "pagerduty", "webhook", "otlp", "email", "smtp"] : ["beamreach_email", "slack", "pagerduty", "webhook", "otlp", "email", "smtp"]) as EndpointType[]).map((t) => (
               <button
                 key={t}
                 onClick={() => setType(t)}
@@ -705,6 +715,16 @@ function EndpointsPanel({
               />
               <p className="text-xs text-gray-400">
                 We POST {"{ subject, text, severity }"} as JSON on each alert.
+              </p>
+            </>
+          )}
+          {type === "otlp" && (
+            <>
+              <input className={INPUT_CLS} placeholder="OTLP/HTTP base URL (e.g. https://otel.example.com)" value={webhookUrl} onChange={(e) => setWebhookUrl(e.target.value)} />
+              <input className={INPUT_CLS} placeholder="Basic auth username (optional)" value={smtpUser} onChange={(e) => setSmtpUser(e.target.value)} />
+              <input className={INPUT_CLS} placeholder="Basic auth password" type="password" value={smtpPass} onChange={(e) => setSmtpPass(e.target.value)} />
+              <p className="text-xs text-gray-400">
+                Each alert is one OTLP log record sent to /v1/logs, with the token, source IP and incident as attributes. Works with Gigapipe, Grafana Cloud or an OpenTelemetry Collector.
               </p>
             </>
           )}

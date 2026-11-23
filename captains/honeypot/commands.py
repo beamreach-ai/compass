@@ -109,8 +109,9 @@ def incidents(payload: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def endpoint_add(payload: Dict[str, Any]) -> Dict[str, Any]:
-    """Add a notification endpoint: type=webhook|slack|smtp with name and its fields
-    (webhook_url; or host/port/username/password/recipients for smtp)."""
+    """Add a notification endpoint: type=webhook|slack|smtp|otlp with name and its fields
+    (webhook_url; or host/port/username/password/recipients for smtp; or otlp_url
+    with optional username/password for otlp)."""
     import uuid
 
     from captains.honeypot.catalog import epoch_ms
@@ -118,8 +119,10 @@ def endpoint_add(payload: Dict[str, Any]) -> Dict[str, Any]:
     from compass_core.tables import dynamo_table, tables
 
     kind = str(payload.get("type") or "")
-    if kind not in ("webhook", "slack", "smtp", "email"):
-        raise ValueError("type must be webhook, slack, smtp or email")
+    if kind not in ("webhook", "slack", "smtp", "email", "otlp"):
+        raise ValueError("type must be webhook, slack, smtp, email or otlp")
+    if kind == "otlp" and not str(payload.get("otlp_url") or "").startswith(("http://", "https://")):
+        raise ValueError("otlp needs otlp_url (http:// or https://)")
     workspace = resolve(payload)
     endpoint_id = str(uuid.uuid4())
     item: Dict[str, Any] = {
@@ -131,7 +134,7 @@ def endpoint_add(payload: Dict[str, Any]) -> Dict[str, Any]:
         "enabled": True,
         "created_at": epoch_ms(),
     }
-    for key in ("webhook_url", "channel", "recipients", "host", "port", "username", "password", "use_tls", "use_ssl", "bot_token"):
+    for key in ("webhook_url", "channel", "recipients", "host", "port", "username", "password", "use_tls", "use_ssl", "bot_token", "otlp_url"):
         if payload.get(key) not in (None, ""):
             item[key] = payload[key]
     dynamo_table(tables(captain_config(payload, workspace)).items).put_item(Item=item)

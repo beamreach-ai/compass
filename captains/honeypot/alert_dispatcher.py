@@ -170,6 +170,25 @@ def dispatch_alert(
         is_test=is_test,
     )
 
+    # OTLP endpoints get the facts as attributes, not only as text.
+    log_attributes: Dict[str, Any] = {
+        "event.name": "compass.honeytoken.tripped",
+        "compass.honeytoken.id": honeytoken_id,
+        "compass.honeytoken.name": honeytoken_name,
+        "compass.honeytoken.class": honeytoken_class,
+        "compass.alert.id": alert_id,
+        "compass.incident.id": incident_id,
+        "compass.incident.repeat_count": int(repeat_count) if repeat_count else None,
+        "compass.incident.related_id": related_incident_id,
+        "compass.severity": severity,
+        "compass.workload": workload or placement_note,
+        "compass.test": is_test,
+        "source.address": source_ip,
+        "compass.source.ip_type": ip_type,
+        "aws.principal.arn": principal_arn,
+        "compass.workspace.id": workspace_id,
+    }
+
     notified: List[str] = []
     for endpoint_id in endpoint_ids:
         try:
@@ -190,6 +209,8 @@ def dispatch_alert(
                 relay_license_key=relay_license_key,
                 relay_install_id=relay_install_id,
                 relay_api_url=relay_api_url,
+                log_attributes=log_attributes,
+                event_time=event_time or triggered_at,
             )
             notified.append(endpoint_id)
             if sent and sent.get("slack_thread") and incident_id and not is_test:
@@ -382,7 +403,8 @@ def post_incident_update(
 
     Slack: a reply in the incident's thread when one exists (bot-token endpoints),
     otherwise a new message (bot token, whose ts becomes the thread) or the plain
-    webhook. Email-type endpoints get one mail per update. Other types are skipped.
+    webhook. Email-type endpoints get one mail per update, OTLP endpoints one log
+    record with the incident id. Other types are skipped.
     Returns ``{"results": [...]}``; never raises for a single endpoint's failure.
     """
     out: Dict[str, Any] = {"results": []}
@@ -436,6 +458,16 @@ def post_incident_update(
                     relay_install_id=relay_install_id,
                     relay_api_url=relay_api_url,
                 )
+            elif etype == "otlp":
+                from captains.honeypot import otlp
+
+                otlp.send_log(endpoint, otlp.build_log_payload(
+                    body=text,
+                    severity="info",
+                    attributes={"event.name": "compass.incident.update", "compass.incident.id": incident_id,
+                                "compass.workspace.id": workspace_id},
+                    service_version=_compass_version(),
+                ))
             else:
                 continue
             out["results"].append({"endpoint_id": eid, "ok": True})
@@ -497,6 +529,15 @@ def _send_smtp(endpoint: Dict[str, Any], *, subject: str, text_body: str, html_b
             pass
 
 
+def _compass_version() -> Optional[str]:
+    try:
+        from compass_core import __version__
+
+        return str(__version__)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 # PagerDuty Events API v2 only accepts these severities.
 _PAGERDUTY_SEVERITY = {"critical": "critical", "high": "error", "medium": "warning", "low": "info"}
 
@@ -512,9 +553,24 @@ def _send(
     relay_license_key: Optional[str] = None,
     relay_install_id: Optional[str] = None,
     relay_api_url: Optional[str] = None,
+    log_attributes: Optional[Dict[str, Any]] = None,
+    event_time: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
     """Deliver one message. Returns ``{"slack_thread": {...}}`` for bot-token Slack."""
     endpoint_type = str(endpoint.get("type", ""))
+
+    if endpoint_type == "otlp":
+        from captains.honeypot import otlp
+
+        otlp.send_log(endpoint, otlp.build_log_payload(
+            body=f"{subject}\n\n{text_body}",
+            severity=severity,
+            attributes=log_attributes or {"event.name": "compass.honeytoken.tripped"},
+            event_time=event_time,
+            service_version=_compass_version(),
+        ))
+        logger.info("OTLP alert sent to %s", endpoint.get("endpoint_id"))
+        return None
 
     if endpoint_type == "beamreach_email":
         from compass_core.notify import email_relay
