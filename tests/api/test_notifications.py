@@ -92,3 +92,23 @@ def test_smtp_test_action(env, monkeypatch):
     monkeypatch.setattr(ad, "_send_smtp", lambda item, **kw: sent.append((item["host"], kw["subject"])))
     assert client.post(f"/api/notifications/endpoints/{ep['endpoint_id']}/test").json()["status"] == "sent"
     assert sent and sent[0][0] == "h"
+
+
+def test_otlp_endpoint_validates_hides_password_and_tests(env, monkeypatch):
+    client, table, *_ = env
+    for bad in ({}, {"otlp_url": "otel.example.com"}, {"otlp_url": "https://o", "username": "u"}):
+        r = client.post("/api/notifications/endpoints", json={"name": "o", "type": "otlp", **bad})
+        assert r.status_code == 400, bad
+    out = client.post("/api/notifications/endpoints", json={"name": "o", "type": "otlp", "otlp_url": "https://otel.example.com/",
+                                                            "username": "u", "password": "secret"}).json()
+    assert out["otlp_url"] == "https://otel.example.com" and out["username"] == "u" and "password" not in out
+    stored = table.get_item(Key={"pk": PK, "sk": notification_endpoint_sort_key(out["endpoint_id"])}).get("Item")
+    assert stored["password"] == "secret"
+
+    from captains.honeypot import otlp
+
+    sent = []
+    monkeypatch.setattr(otlp, "send_log", lambda item, payload: sent.append((item["otlp_url"], payload)) or 200)
+    assert client.post(f"/api/notifications/endpoints/{out['endpoint_id']}/test").json()["status"] == "sent"
+    record = sent[0][1]["resourceLogs"][0]["scopeLogs"][0]["logRecords"][0]
+    assert sent[0][0] == "https://otel.example.com" and "OTLP endpoint is connected" in record["body"]["stringValue"]

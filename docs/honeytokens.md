@@ -127,8 +127,10 @@ The daemon (`compass serve`) long-polls the alert queue. For each message it:
 2. Groups it into an incident: alerts from the same placement and the same
    source task or IP join one open incident; a trip after containment opens a
    new one, linked to the first.
-3. Notifies the endpoints you added: Slack, a webhook or email
-   (`honeypot endpoint_add`, or Settings).
+3. Notifies the endpoints you added: Slack, a webhook, email or an
+   OpenTelemetry log store (`honeypot endpoint_add`, or Settings). The
+   OpenTelemetry type sends the alert as an OTLP log to `<url>/v1/logs`, with
+   the token, workload, source address, principal and incident as attributes.
 4. Investigates: from a private source IP to the ECS task that made the call
    (through its network interface), to the task's IAM role, to what that role
    can reach in the map. That is the blast radius.
