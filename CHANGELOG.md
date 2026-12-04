@@ -27,6 +27,8 @@ on top; any server that takes OTLP logs over HTTP will do.
 - The payload is OTLP/HTTP protobuf, encoded without adding the protobuf
   runtime to the image. A failed delivery is reported for that endpoint and is
   not retried; other endpoints still get the alert.
+- `opentelemetry-api` is held below 1.46: with 1.46.0, published on the day
+  of this release, FastAPI answers 500 to every request.
 
 ### After the update
 
