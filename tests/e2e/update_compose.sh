@@ -71,6 +71,9 @@ fi
 git -C "$ROOT" worktree add --quiet --detach "$WORK/from" "v$FROM"
 "$PY" -m build --wheel --outdir "$WORK/from/dist-e2e" "$WORK/from" >/dev/null
 docker build -q -f "$WORK/from/docker/Dockerfile" --build-arg WHEEL=dist-e2e/*.whl -t "$REG/compass:$FROM" "$WORK/from" >/dev/null
+# the old tag does not hold opentelemetry-api below 1.46 (pyproject.toml says why): built today it
+# answers 500 to every request, so the build it is updated from gets the same pin on top
+printf 'FROM %s\nRUN pip install --no-cache-dir "opentelemetry-api<1.46"\n' "$REG/compass:$FROM" | docker build -q -t "$REG/compass:$FROM" - >/dev/null
 # the stack starts with this build's updater: the old version had none
 docker tag "$REG/compass-updater:$VERSION" "$REG/compass-updater:$FROM"
 docker tag "$REG/compass-dashboard:$VERSION" "$REG/compass-dashboard:$FROM"

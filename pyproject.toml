@@ -23,6 +23,9 @@ dependencies = [
     "requests>=2.31,<3",
     "cryptography>=44,<46",
     "fastapi>=0.115",
+    # fastapi's built-in telemetry calls opentelemetry-api's get_logger with arguments 1.46.0
+    # (2026-12-04) no longer takes: every request answers 500. Lift when fastapi supports it.
+    "opentelemetry-api<1.46",
     "uvicorn[standard]>=0.30",
     "PyJWT>=2.8,<3",
     "python-multipart>=0.0.9",

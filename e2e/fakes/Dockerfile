@@ -2,7 +2,7 @@
 # receiver, the release feed, the catalog.
 FROM python:3.12-slim
 RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
-RUN pip install --no-cache-dir "fastapi>=0.115,<1" "uvicorn>=0.30,<1"
+RUN pip install --no-cache-dir "fastapi>=0.115,<1" "uvicorn>=0.30,<1" "opentelemetry-api<1.46"
 COPY app.py /app/app.py
 WORKDIR /app
 EXPOSE 9000
