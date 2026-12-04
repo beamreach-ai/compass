@@ -1,10 +1,30 @@
 {
   "schema": 1,
   "channels": {
-    "stable": "0.9.2",
-    "prerelease": "0.9.2"
+    "stable": "0.9.3",
+    "prerelease": "0.9.3"
   },
   "releases": [
+    {
+      "version": "0.9.3",
+      "published_at": "2026-12-04T22:16:26Z",
+      "notes_url": "https://github.com/beamreach-ai/compass/releases/tag/v0.9.3",
+      "summary": "Honeypot alerts can go to your log store. A new notification endpoint type, OpenTelemetry (`otlp`), sends each honeytoken trip as one OTLP log record to `<url>/v1/logs`, so the alert sits next to the requests and API calls from the same minute and can be queried with them. Tested against Gigapipe with Grafana on top; any server that takes OTLP logs over HTTP will do.",
+      "images": {
+        "compass": "sha256:92a54d5bf3fe844f9572aa54ed6434e3838870277b60b8a6e64c6804a7bcb5d3",
+        "compass-dashboard": "sha256:b7c255b753190b6899552ea4ef657fd43432cd5e28a88694ff7cae7d350a93fd",
+        "compass-updater": "sha256:634cdb1b2f78e58348f6d4614bf048d6f6936634c571a0458f53990fc813d323"
+      },
+      "min_from": "0.8.0",
+      "requires_restart": [
+        "api",
+        "compass",
+        "dashboard"
+      ],
+      "notes": [
+        "Nothing to do. To use it, add an endpoint under Decoys, Settings,"
+      ]
+    },
     {
       "version": "0.9.2",
       "published_at": "2026-11-13T19:21:28Z",
