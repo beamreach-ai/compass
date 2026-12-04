@@ -67,7 +67,8 @@ Compass is not:
   (github.com or GitHub Enterprise Server). Azure is planned.
 - **A service.** There is no hosted control plane in this repository and no
   telemetry. Compass talks to AWS, GitHub, the Anthropic API when you set a
-  key, the notification endpoints you add (Slack, a webhook, SMTP), and an
+  key, the notification endpoints you add (Slack, a webhook, SMTP, an
+  OpenTelemetry endpoint), and an
   anonymous update check you can turn off (`COMPASS_UPDATE_CHECK=off`).
 
 ## Install
@@ -252,7 +253,8 @@ Through your repository: decoys, imports, drift fixes and access grants are
 pull requests on `beamreach/...` branches, and Compass never applies or
 merges them. The PR watcher answers review comments and, with a model, pushes
 the revision a reviewer asks for, under the same off/approve/autopilot
-policy. Alerts go to Slack, a webhook or email; every action is also a
+policy. Alerts go to Slack, a webhook, email or an OpenTelemetry log store;
+every action is also a
 command and an API call, and `cli/` has a CLI and an MCP server for AI agents.
 
 ### How do I find AWS resources that are not in Terraform?

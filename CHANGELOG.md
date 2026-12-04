@@ -5,6 +5,34 @@ workflow refuses a tag without one, and reads from it what the dashboard shows
 next to the Update button: the first paragraph is the summary, the bullets under
 `### After the update` are the notes an operator needs after applying it.
 
+## 0.9.3 — 2026-12-04
+
+Honeypot alerts can go to your log store. A new notification endpoint type,
+OpenTelemetry (`otlp`), sends each honeytoken trip as one OTLP log record to
+`<url>/v1/logs`, so the alert sits next to the requests and API calls from the
+same minute and can be queried with them. Tested against Gigapipe with Grafana
+on top; any server that takes OTLP logs over HTTP will do.
+
+- The facts are log attributes, not text: the token's name, id and class, the
+  workload it was planted in, the source address, the principal, the incident
+  id and repeat count, the severity and the test flag.
+- The record's time is when the decoy was used, not when Compass heard about
+  it, so it sorts among application logs when CloudTrail delivery was late.
+  Severity maps to the OpenTelemetry numbers (critical is FATAL).
+- Incident updates go to the same endpoint as `compass.incident.update`
+  records with the same incident id; the Test button sends
+  `compass.notification.test`.
+- Auth is HTTP basic when a username is set. The password is stored and never
+  returned. Header-token auth is not supported yet.
+- The payload is OTLP/HTTP protobuf, encoded without adding the protobuf
+  runtime to the image. A failed delivery is reported for that endpoint and is
+  not retried; other endpoints still get the alert.
+
+### After the update
+
+- Nothing to do. To use it, add an endpoint under Decoys, Settings,
+  Notifications, OpenTelemetry (OTLP), or with `compass notify add --type otlp`.
+
 ## 0.9.2 — 2026-11-13
 
 A first install on a machine outside AWS now goes from an empty folder to a
